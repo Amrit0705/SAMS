@@ -1,0 +1,5 @@
+*.class
+*.jar
+lib/
+smart_attendance.db
+.DS_Store
