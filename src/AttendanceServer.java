@@ -10,7 +10,7 @@ import java.util.*;
  * Uses Java's built-in HTTP server + JDBC for MySQL connectivity.
  */
 public class AttendanceServer {
-    private static final int PORT = System.getenv("PORT") != null ? Integer.parseInt(System.getenv("PORT")) : 8080;
+    private static final int PORT = 8080;
     private static boolean dbConnected = false;
 
     public static void main(String[] args) throws Exception {
@@ -20,27 +20,6 @@ public class AttendanceServer {
         if (!dbConnected) {
             System.err.println("[WARN] DB not connected. Server will start but API calls will fail.");
             System.err.println("[WARN] Set MYSQL_PASS env var or edit src/DBConnection.java");
-        } else {
-            // Auto-setup SQLite database on startup for ephemeral environments like Render
-            try {
-                String sqlPath = "setup_sqlite.sql";
-                if (new File(sqlPath).exists()) {
-                    System.out.println("[DB] Running setup script...");
-                    String sqlContent = new String(Files.readAllBytes(Paths.get(sqlPath)));
-                    String[] statements = sqlContent.split(";");
-                    Connection conn = DBConnection.getConnection();
-                    Statement stmt = conn.createStatement();
-                    for (String s : statements) {
-                        if (!s.trim().isEmpty()) {
-                            try { stmt.execute(s); } catch(Exception e) {} // ignore insert duplicates or select outputs
-                        }
-                    }
-                    stmt.close();
-                    System.out.println("[DB] Setup complete!");
-                }
-            } catch (Exception e) {
-                System.err.println("[WARN] Failed to run setup script: " + e.getMessage());
-            }
         }
 
         HttpServer server = HttpServer.create(new InetSocketAddress(PORT), 0);

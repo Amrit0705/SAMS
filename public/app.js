@@ -110,7 +110,7 @@ async function loadStudents() {
     const {data} = await apiFetch('/students');
     const rows = (data||[]).map(s => `<tr>
         <td>${s.s_id}</td><td>${s.enroll_no}</td><td style="color:var(--text-primary);font-weight:500">${s.name}</td><td>${s.address}</td><td><span class="badge badge-info">${s.branch}</span></td>
-        <td><div class="action-btns"><button class="btn-view-stats" onclick="loadStudentStats('${s.enroll_no}')">Stats</button><button class="btn-edit" onclick="editStudent(${s.s_id},'${s.enroll_no}','${s.name}','${s.address}',${s.branch})">Edit</button><button class="btn-delete" onclick="deleteStudent(${s.s_id})">Delete</button></div></td></tr>`).join('');
+        <td><div class="action-btns"><button class="btn-edit" onclick="editStudent(${s.s_id},'${s.enroll_no}','${s.name}','${s.address}',${s.branch})">Edit</button><button class="btn-delete" onclick="deleteStudent(${s.s_id})">Delete</button></div></td></tr>`).join('');
     document.getElementById('page-content').innerHTML = `
         <div class="section-header"><h3 class="section-title">All Students</h3><button class="btn btn-primary btn-sm" onclick="addStudentModal()">+ Add Student</button></div>
         <div class="table-card"><table><thead><tr><th>ID</th><th>Enroll No</th><th>Name</th><th>Address</th><th>Branch</th><th>Actions</th></tr></thead><tbody>${rows}</tbody></table></div>`;
@@ -286,115 +286,4 @@ async function deleteLeave(id) {
     if (!confirm('Delete this record?')) return;
     const res = await apiDelete(`/leaves/${id}`);
     if (res.success) { showToast('Leave deleted','success'); loadLeaves(); } else showToast(res.message||'Error','error');
-}
-
-// ===== INDIVIDUAL DASHBOARD =====
-let studentChart1 = null;
-let studentChart2 = null;
-
-async function loadStudentStats(enrollNo) {
-    document.getElementById('page-title').textContent = 'Student Profile';
-    
-    // Fetch all data
-    const [students, attendance, staff, leaves] = await Promise.all([
-        apiFetch('/students'), apiFetch('/attendance'), apiFetch('/staff'), apiFetch('/leaves')
-    ]);
-    
-    const student = (students.data||[]).find(s => s.enroll_no === enrollNo);
-    if (!student) { showToast('Student not found', 'error'); return; }
-    
-    const studentAtt = (attendance.data||[]).filter(a => a.enroll_no === enrollNo);
-    const presentCount = studentAtt.filter(a => a.attend === 'Present').length;
-    const absentCount = studentAtt.filter(a => a.attend === 'Absent').length;
-    const totalSessions = studentAtt.length;
-    
-    const studentLeaves = (leaves.data||[]).filter(l => l.enroll_no === enrollNo);
-    const totalLeaveDays = studentLeaves.reduce((sum, l) => sum + l.days, 0);
-    
-    // Group attendance by staff
-    const staffMap = {};
-    (staff.data||[]).forEach(st => staffMap[st.s_id] = st.name);
-    
-    const attByStaff = {};
-    studentAtt.forEach(a => {
-        const sName = staffMap[a.staff] || `Staff ${a.staff}`;
-        if(!attByStaff[sName]) attByStaff[sName] = { Present: 0, Absent: 0 };
-        attByStaff[sName][a.attend]++;
-    });
-
-    document.getElementById('page-content').innerHTML = `
-        <div class="profile-header">
-            <div class="profile-avatar">${student.name.charAt(0)}</div>
-            <div class="profile-info">
-                <h2>${student.name}</h2>
-                <p>${student.enroll_no} • ${student.address}</p>
-                <span class="badge badge-info">Branch: ${student.branch}</span>
-            </div>
-            <div style="margin-left:auto"><button class="btn btn-outline" onclick="navigateTo('students')">Back to Students</button></div>
-        </div>
-        
-        <div class="stats-grid">
-            <div class="stat-card"><div class="stat-label">Total Sessions</div><div class="stat-value">${totalSessions}</div></div>
-            <div class="stat-card"><div class="stat-label">Sessions Present</div><div class="stat-value" style="color:var(--success)">${presentCount}</div></div>
-            <div class="stat-card"><div class="stat-label">Sessions Absent</div><div class="stat-value" style="color:var(--danger)">${absentCount}</div></div>
-            <div class="stat-card"><div class="stat-label">Leave Days Taken</div><div class="stat-value" style="color:var(--warning)">${totalLeaveDays}</div></div>
-        </div>
-        
-        <div class="charts-grid">
-            <div class="chart-card">
-                <h4>Overall Attendance</h4>
-                <div class="chart-container"><canvas id="pieChart"></canvas></div>
-            </div>
-            <div class="chart-card">
-                <h4>Attendance by Staff</h4>
-                <div class="chart-container"><canvas id="barChart"></canvas></div>
-            </div>
-        </div>
-    `;
-
-    // Render charts
-    if(studentChart1) studentChart1.destroy();
-    if(studentChart2) studentChart2.destroy();
-    
-    Chart.defaults.color = '#94a3b8';
-    Chart.defaults.font.family = "'Inter', sans-serif";
-
-    const ctxPie = document.getElementById('pieChart').getContext('2d');
-    studentChart1 = new Chart(ctxPie, {
-        type: 'doughnut',
-        data: {
-            labels: ['Present', 'Absent'],
-            datasets: [{
-                data: [presentCount, absentCount],
-                backgroundColor: ['#22c55e', '#ef4444'],
-                borderWidth: 0,
-                hoverOffset: 4
-            }]
-        },
-        options: { responsive: true, maintainAspectRatio: false, cutout: '70%', plugins: { legend: { position: 'bottom' } } }
-    });
-
-    const staffLabels = Object.keys(attByStaff);
-    const staffPresent = staffLabels.map(s => attByStaff[s].Present);
-    const staffAbsent = staffLabels.map(s => attByStaff[s].Absent);
-
-    const ctxBar = document.getElementById('barChart').getContext('2d');
-    studentChart2 = new Chart(ctxBar, {
-        type: 'bar',
-        data: {
-            labels: staffLabels.length ? staffLabels : ['No Data'],
-            datasets: [
-                { label: 'Present', data: staffLabels.length ? staffPresent : [0], backgroundColor: '#22c55e', borderRadius: 4 },
-                { label: 'Absent', data: staffLabels.length ? staffAbsent : [0], backgroundColor: '#ef4444', borderRadius: 4 }
-            ]
-        },
-        options: {
-            responsive: true, maintainAspectRatio: false,
-            scales: {
-                y: { beginAtZero: true, stacked: true, grid: { color: 'rgba(255,255,255,0.05)' } },
-                x: { stacked: true, grid: { display: false } }
-            },
-            plugins: { legend: { position: 'bottom' } }
-        }
-    });
 }
